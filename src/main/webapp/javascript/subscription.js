@@ -1,9 +1,6 @@
 // =========================================================================
 // StageLink · Flujo de suscripción de Productora (simulado)
 // -------------------------------------------------------------------------
-// Requiere (en este orden): app.js -> producer-data.js -> subscription.js
-// Usa: window.StageLinkApp y window.StageLinkProducer
-// No hay cobros reales. Solo se guardan los últimos 4 dígitos de la tarjeta.
 // =========================================================================
 (() => {
   "use strict";
@@ -161,40 +158,9 @@
     Object.values(fields).forEach((input) => input.removeAttribute("aria-invalid"));
   }
 
-  // Devuelve null si todo es válido, o { message, field } con el primer problema
+  // Modo demo: los datos de pago son libres (cualquier nombre, número,
+  // vencimiento, CVC o correo). Siempre devuelve null = "todo válido".
   function validatePayment() {
-    if (fields.name.value.trim().length < 3) {
-      return { message: "Escribe el nombre del titular tal como aparece en la tarjeta.", field: fields.name };
-    }
-
-    if (digitsOnly(fields.number.value).length !== 16) {
-      return { message: "El número de tarjeta debe tener 16 dígitos.", field: fields.number };
-    }
-
-    const expiry = /^(\d{2})\/(\d{2})$/.exec(fields.expiry.value);
-    if (!expiry) {
-      return { message: "Escribe el vencimiento con el formato MM/AA.", field: fields.expiry };
-    }
-    const month = Number(expiry[1]);
-    const year = 2000 + Number(expiry[2]);
-    if (month < 1 || month > 12) {
-      return { message: "El mes de vencimiento debe estar entre 01 y 12.", field: fields.expiry };
-    }
-    // Una tarjeta es válida hasta el último instante del mes de vencimiento
-    const endOfMonth = new Date(year, month, 1);
-    if (endOfMonth.getTime() <= Date.now()) {
-      return { message: "La tarjeta está vencida. Usa una fecha futura.", field: fields.expiry };
-    }
-
-    const cvc = digitsOnly(fields.cvc.value);
-    if (cvc.length < 3 || cvc.length > 4) {
-      return { message: "El CVC debe tener 3 o 4 dígitos.", field: fields.cvc };
-    }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email.value.trim())) {
-      return { message: "Escribe un correo válido para el recibo.", field: fields.email };
-    }
-
     return null;
   }
 
@@ -319,6 +285,17 @@
     if (Data.hasActiveSubscription()) {
       describeActiveSubscription();
       activePanel.hidden = false;
+
+      // Botón "Cancelar suscripción" (útil para repetir la demo)
+      const cancelButton = $("#cancel-subscription");
+      if (cancelButton) {
+        cancelButton.addEventListener("click", () => {
+          if (!window.confirm("¿Cancelar tu suscripción? No podrás publicar convocatorias hasta suscribirte de nuevo.")) return;
+          Data.cancelSubscription();
+          // Recarga para mostrar de nuevo los planes y el formulario de pago
+          window.location.reload();
+        });
+      }
       return;
     }
 
