@@ -1,328 +1,278 @@
-// =========================================================================
-// StageLink · Flujo de suscripción de Productora 
-// =========================================================================
-(() => {
-  "use strict";
+<%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description"
+	content="Activa tu suscripción de productora para publicar convocatorias en StageLink Auditions.">
+<title>Suscripción · StageLink</title>
 
-  const App = window.StageLinkApp;
-  const Data = window.StageLinkProducer;
+<!-- Icono vectorial SVG de la plataforma -->
+<link rel="icon" type="image/svg+xml"
+	href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230a0a0a'/%3E%3Cpath d='M18 18h30v8H27v7h17v8H27v10h-9z' fill='white'/%3E%3C/svg%3E">
 
-  const $ = (selector, root = document) => root.querySelector(selector);
-  const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+<!-- Hoja de estilos general + estilos exclusivos de Productora (en ese orden) -->
+<link rel="stylesheet" href="${pageContext.request.contextPath}/css/styles.css">
+<link rel="stylesheet" href="${pageContext.request.contextPath}/css/producer.css">
 
-  const roleGuard = $("#subscription-role-guard");
-  const activePanel = $("#subscription-active");
-  const flow = $("#subscription-flow");
+<!-- Scripts: shell compartido, datos simulados y lógica del flujo (se ejecutan en orden) -->
+<script src="${pageContext.request.contextPath}/javascript/app.js" defer></script>
+<script src="${pageContext.request.contextPath}/javascript/producer-data.js" defer></script>
+<script src="${pageContext.request.contextPath}/javascript/subscription.js" defer></script>
+</head>
+<body data-page="subscription">
+	<!-- Enlace de accesibilidad para saltar directamente al contenido -->
+	<a class="skip-link" href="#main-content">Saltar al contenido</a>
 
-  if (!App || !Data || !flow) {
-    console.error("subscription.js: faltan app.js, producer-data.js o el HTML de subscription.jsp.");
-    return;
-  }
+	<div class="app-frame">
+		<!-- Barra lateral de navegación (la inyecta app.js) -->
+		<aside class="sidebar" id="sidebar"></aside>
 
-  const PROCESSING_MS = 2000;
+		<div class="main-column">
+			<!-- Barra superior (la inyecta app.js) -->
+			<header class="topbar" id="topbar"></header>
 
-  const CHECK_ICON =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>';
+			<main class="content" id="main-content">
+				<div class="page-heading">
+					<div>
+						<h1>Suscripción de productora</h1>
+						<p>Activa un plan para publicar convocatorias y gestionar
+							postulaciones. Elige tu plan, ingresa los datos de pago y confirma.</p>
+					</div>
+				</div>
 
-  // Estado del flujo
-  let selectedPlan = null;
-  let processingTimer = null;
+				<!-- ============================================================= -->
+				<!-- Panel: cuenta de Artista (no puede suscribirse)                -->
+				<!-- ============================================================= -->
+				<section class="role-guard card" id="subscription-role-guard" hidden>
+					<div class="role-guard-inner">
+						<span class="empty-icon"> <svg viewBox="0 0 24 24"
+								fill="none" stroke="currentColor" stroke-width="1.8"
+								aria-hidden="true">
+                <path
+									d="M4 21V4h11v17M15 9h5v12M8 8h3M8 12h3M8 16h3M2 21h20"></path>
+              </svg>
+						</span>
+						<h2>Función exclusiva para productoras</h2>
+						<p>La suscripción solo está disponible para cuentas de
+							productora o compañía. Tu cuenta está registrada como artista.</p>
+						<a class="button secondary" href="feed.jsp">Volver a
+							audiciones</a>
+					</div>
+				</section>
 
-  // Elementos del flujo
-  const steps = $$(".form-step", flow);
-  const stepperItems = $$(".stepper .step", flow);
-  const planGrid = $("#plan-grid");
-  const form = $("#payment-form");
-  const payError = $("#pay-error");
-  const paySubmit = $("#pay-submit");
-  const fields = {
-    name: $("#card-name"),
-    number: $("#card-number"),
-    expiry: $("#card-expiry"),
-    cvc: $("#card-cvc"),
-    email: $("#card-email")
-  };
+				<!-- ============================================================= -->
+				<!-- Panel: la productora ya tiene una suscripción activa           -->
+				<!-- ============================================================= -->
+				<section class="card" id="subscription-active" hidden>
+					<div class="sub-guard">
+						<div class="sub-guard-inner">
+							<span class="success-icon" aria-hidden="true"> <svg
+									viewBox="0 0 24 24" fill="none" stroke="currentColor"
+									stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m5 12 5 5 9-10"></path>
+                </svg>
+							</span>
+							<h2 style="margin-top: 18px">Ya tienes una suscripción activa</h2>
+							<p id="active-summary">Puedes publicar convocatorias sin
+								restricciones.</p>
+							<div class="sub-guard-actions">
+								<a class="button" href="create-audition.jsp">Crear
+									convocatoria</a> <a class="button secondary" href="profile.jsp">Ver
+									mi suscripción</a>
+								<button class="button danger" type="button"
+									id="cancel-subscription">Cancelar suscripción</button>
+							</div>
+						</div>
+					</div>
+				</section>
 
-  // ---------------------------------------------------------------------
-  // Utilidades
-  // ---------------------------------------------------------------------
-  function setText(selector, value) {
-    const element = $(selector);
-    if (element) element.textContent = value;
-  }
+				<!-- ============================================================= -->
+				<!-- Flujo de suscripción de 3 pasos                                -->
+				<!-- ============================================================= -->
+				<section id="subscription-flow" hidden>
+					<ol class="stepper stepper-3" aria-label="Progreso de la suscripción">
+						<li class="step is-active"><span class="step-number">1</span><span
+							class="step-label">Plan</span></li>
+						<li class="step"><span class="step-number">2</span><span
+							class="step-label">Pago</span></li>
+						<li class="step"><span class="step-number">3</span><span
+							class="step-label">Confirmación</span></li>
+					</ol>
 
-  function periodLabel(plan) {
-    return plan.months === 1 ? "1 mes" : `${plan.months} meses`;
-  }
+					<!-- PASO 1: Elegir plan (las tarjetas las genera subscription.js) -->
+					<section class="form-step" data-step="0" aria-labelledby="step-plan-title">
+						<div class="card">
+							<header class="surface-header">
+								<h2 id="step-plan-title">Elige tu plan</h2>
+							</header>
+							<div class="surface-body">
+								<p class="form-note" style="margin-bottom: 18px">Necesitas
+									una suscripción activa para publicar convocatorias. Los
+									precios son ficticios y solo sirven para la demostración.</p>
+								<div class="plan-grid" id="plan-grid" aria-live="polite"></div>
+								<div class="form-actions">
+									<a class="button secondary" href="create-audition.jsp">Cancelar</a>
+								</div>
+							</div>
+						</div>
+					</section>
 
-  // ---------------------------------------------------------------------
-  // Pasos
-  // ---------------------------------------------------------------------
-  function showStep(index, moveFocus = true) {
-    steps.forEach((step, i) => {
-      step.hidden = i !== index;
-    });
+					<!-- PASO 2: Datos de pago (formulario ficticio, sin envío al servidor) -->
+					<section class="form-step" data-step="1" aria-labelledby="step-pay-title" hidden>
+						<div class="pay-layout">
+							<div class="card">
+								<header class="surface-header">
+									<h2 id="step-pay-title">Datos de pago</h2>
+								</header>
+								<div class="surface-body">
+									<!-- Vista previa de la tarjeta en vivo -->
+									<div class="card-preview" aria-hidden="true">
+										<div class="card-preview-top">
+											<span>StageLink</span> <span class="card-preview-chip"></span>
+										</div>
+										<div class="card-preview-number" id="preview-number">•••• •••• •••• ••••</div>
+										<div class="card-preview-bottom">
+											<div>
+												<small>Titular</small> <strong id="preview-name">NOMBRE APELLIDO</strong>
+											</div>
+											<div>
+												<small>Vence</small> <strong id="preview-expiry">MM/AA</strong>
+											</div>
+										</div>
+									</div>
 
-    stepperItems.forEach((item, i) => {
-      item.classList.toggle("is-active", i === index);
-      item.classList.toggle("is-complete", i < index);
-      if (i === index) item.setAttribute("aria-current", "step");
-      else item.removeAttribute("aria-current");
-    });
+									<!--
+                    IMPORTANTE: sin atributo "action" y sin "name" en los campos de tarjeta.
+                    Los datos nunca se envían al servidor; subscription.js intercepta el
+                    envío y solo conserva los últimos 4 dígitos para mostrarlos.
+                  -->
+									<form id="payment-form" novalidate autocomplete="on">
+										<div class="auth-message" id="pay-error" role="alert"
+											data-type="error" hidden style="margin-bottom: 16px"></div>
 
-    if (moveFocus) {
-      const heading = $("h2", steps[index]);
-      if (heading) {
-        heading.setAttribute("tabindex", "-1");
-        heading.focus({ preventScroll: true });
-      }
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  }
+										<div class="form-grid">
+											<label class="field span-2"><span class="field-label">Nombre
+													del titular</span><input class="input" id="card-name" type="text"
+												autocomplete="cc-name" maxlength="60"
+												placeholder="Escribe cualquier nombre"></label> <label
+												class="field span-2"><span class="field-label">Número
+													de tarjeta</span><input class="input" id="card-number" type="text"
+												inputmode="numeric" autocomplete="cc-number" maxlength="19"
+												placeholder="4242 4242 4242 4242"><span
+												class="field-hint">Para la demo puedes escribir
+													cualquier número.</span></label> <label
+												class="field"><span class="field-label">Vencimiento</span><input
+												class="input" id="card-expiry" type="text" inputmode="numeric"
+												autocomplete="cc-exp" maxlength="5" placeholder="MM/AA"></label>
+											<label class="field"><span class="field-label">CVC</span><input
+												class="input" id="card-cvc" type="password"
+												inputmode="numeric" autocomplete="cc-csc" maxlength="4"
+												placeholder="123"></label> <label
+												class="field span-2"><span class="field-label">Correo
+													para el recibo</span><input class="input" id="card-email"
+												type="text" autocomplete="email"
+												placeholder="Escribe cualquier correo"></label>
+										</div>
 
-  // ---------------------------------------------------------------------
-  // Paso 1: planes
-  // ---------------------------------------------------------------------
-  function renderPlans() {
-    const plans = Data.getPlans();
-    planGrid.innerHTML = plans.map((plan) => {
-      const features = plan.features
-        .map((feature) => `<li>${CHECK_ICON}<span>${App.escapeHtml(feature)}</span></li>`)
-        .join("");
-      return `
-        <article class="plan-card" data-plan-id="${App.escapeHtml(plan.id)}">
-          ${plan.highlight ? '<span class="plan-ribbon">Más popular</span>' : ""}
-          <h3 class="plan-name">${App.escapeHtml(plan.name)}</h3>
-          <p class="plan-price"><strong>${App.escapeHtml(Data.formatPrice(plan.price))}</strong><span>${App.escapeHtml(plan.period)}</span></p>
-          <ul class="plan-features">${features}</ul>
-          <button class="button ${plan.highlight ? "" : "secondary"}" type="button" data-select-plan="${App.escapeHtml(plan.id)}">Elegir ${App.escapeHtml(plan.name)}</button>
-        </article>`;
-    }).join("");
-  }
+										<p class="sim-note">
+											<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+												stroke-width="1.8" stroke-linecap="round"
+												stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9"></circle>
+                        <path d="M12 11v6M12 7h.01"></path>
+                      </svg>
+											<span>Simulación de demostración: no se realiza ningún
+												cobro ni se guardan los datos de tu tarjeta.</span>
+										</p>
 
-  function selectPlan(planId) {
-    const plan = Data.getPlan(planId);
-    if (!plan) return;
-    selectedPlan = plan;
+										<div class="form-actions">
+											<button class="button secondary" type="button" data-prev-step>Anterior</button>
+											<button class="button" type="submit" id="pay-submit">Pagar
+												y suscribirme</button>
+										</div>
+									</form>
+								</div>
+							</div>
 
-    $$(".plan-card", planGrid).forEach((card) => {
-      card.classList.toggle("is-selected", card.dataset.planId === plan.id);
-    });
+							<!-- Resumen del pedido -->
+							<aside class="card pay-summary" aria-labelledby="summary-title">
+								<h3 id="summary-title">Resumen del pedido</h3>
+								<div class="pay-summary-row">
+									<span>Plan</span> <strong id="summary-plan">—</strong>
+								</div>
+								<div class="pay-summary-row">
+									<span>Periodo</span> <strong id="summary-period">—</strong>
+								</div>
+								<div class="pay-summary-row">
+									<span>Precio</span> <strong id="summary-price">—</strong>
+								</div>
+								<div class="pay-summary-row is-total">
+									<span>Total a pagar</span> <strong id="summary-total">—</strong>
+								</div>
+							</aside>
+						</div>
+					</section>
 
-    setText("#summary-plan", plan.name);
-    setText("#summary-period", periodLabel(plan));
-    setText("#summary-price", Data.formatPrice(plan.price));
-    setText("#summary-total", Data.formatPrice(plan.price));
+					<!-- PASO 3: Confirmación (procesando -> éxito) -->
+					<section class="form-step" data-step="2" aria-labelledby="step-confirm-title" hidden>
+						<div class="card">
+							<div class="surface-body">
+								<div class="pay-status" aria-live="polite">
+									<!-- Estado: procesando -->
+									<div class="pay-status-inner" id="pay-processing">
+										<div class="spinner" role="status" aria-label="Procesando pago"></div>
+										<h2 id="step-confirm-title">Procesando tu pago…</h2>
+										<p>Estamos confirmando tu suscripción. No cierres esta
+											página.</p>
+									</div>
 
-    showStep(1);
-  }
+									<!-- Estado: éxito -->
+									<div class="pay-status-inner" id="pay-success" hidden>
+										<span class="success-icon" aria-hidden="true"> <svg
+												viewBox="0 0 24 24" fill="none" stroke="currentColor"
+												stroke-width="2" stroke-linecap="round"
+												stroke-linejoin="round">
+                        <path d="m5 12 5 5 9-10"></path>
+                      </svg>
+										</span>
+										<h2>¡Suscripción activada!</h2>
+										<p>Ya puedes publicar convocatorias y gestionar tus
+											postulaciones.</p>
+										<div class="receipt">
+											<div>
+												<span>Plan</span> <strong id="receipt-plan">—</strong>
+											</div>
+											<div>
+												<span>Importe</span> <strong id="receipt-amount">—</strong>
+											</div>
+											<div>
+												<span>Tarjeta</span> <strong id="receipt-card">—</strong>
+											</div>
+											<div>
+												<span>Referencia</span> <strong id="receipt-ref">—</strong>
+											</div>
+											<div>
+												<span>Próxima renovación</span> <strong id="receipt-renews">—</strong>
+											</div>
+										</div>
+										<div class="sub-guard-actions">
+											<a class="button" href="create-audition.jsp">Crear mi
+												primera convocatoria</a> <a class="button secondary"
+												href="dashboard.jsp">Ir a Gestión</a>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+					</section>
+				</section>
+			</main>
 
-  // ---------------------------------------------------------------------
-  // Paso 2: formato en vivo, vista previa y validación
-  // ---------------------------------------------------------------------
-  function digitsOnly(value) {
-    return String(value || "").replace(/\D/g, "");
-  }
-
-  function formatCardNumber(value) {
-    return digitsOnly(value).slice(0, 16).replace(/(.{4})/g, "$1 ").trim();
-  }
-
-  function formatExpiry(value) {
-    const digits = digitsOnly(value).slice(0, 4);
-    return digits.length >= 3 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
-  }
-
-  function updatePreview() {
-    const number = digitsOnly(fields.number.value).padEnd(16, "•");
-    setText("#preview-number", number.replace(/(.{4})/g, "$1 ").trim());
-    setText("#preview-name", fields.name.value.trim().toUpperCase() || "NOMBRE APELLIDO");
-    setText("#preview-expiry", fields.expiry.value || "MM/AA");
-  }
-
-  function showPayError(message, field) {
-    payError.textContent = message;
-    payError.hidden = false;
-    Object.values(fields).forEach((input) => input.removeAttribute("aria-invalid"));
-    if (field) {
-      field.setAttribute("aria-invalid", "true");
-      field.focus();
-    }
-  }
-
-  function clearPayError() {
-    payError.hidden = true;
-    payError.textContent = "";
-    Object.values(fields).forEach((input) => input.removeAttribute("aria-invalid"));
-  }
-
-  // Devuelve null si todo es válido, o { message, field } con el primer problema
-  function validatePayment() {
-    if (fields.name.value.trim().length < 3) {
-      return { message: "Escribe el nombre del titular tal como aparece en la tarjeta.", field: fields.name };
-    }
-
-    if (digitsOnly(fields.number.value).length !== 16) {
-      return { message: "El número de tarjeta debe tener 16 dígitos.", field: fields.number };
-    }
-
-    const expiry = /^(\d{2})\/(\d{2})$/.exec(fields.expiry.value);
-    if (!expiry) {
-      return { message: "Escribe el vencimiento con el formato MM/AA.", field: fields.expiry };
-    }
-    const month = Number(expiry[1]);
-    const year = 2000 + Number(expiry[2]);
-    if (month < 1 || month > 12) {
-      return { message: "El mes de vencimiento debe estar entre 01 y 12.", field: fields.expiry };
-    }
-    // Una tarjeta es válida hasta el último instante del mes de vencimiento
-    const endOfMonth = new Date(year, month, 1);
-    if (endOfMonth.getTime() <= Date.now()) {
-      return { message: "La tarjeta está vencida. Usa una fecha futura.", field: fields.expiry };
-    }
-
-    const cvc = digitsOnly(fields.cvc.value);
-    if (cvc.length < 3 || cvc.length > 4) {
-      return { message: "El CVC debe tener 3 o 4 dígitos.", field: fields.cvc };
-    }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email.value.trim())) {
-      return { message: "Escribe un correo válido para el recibo.", field: fields.email };
-    }
-
-    return null;
-  }
-
-  function resetPaymentForm() {
-    form.reset();
-    updatePreview();
-    clearPayError();
-  }
-
-  // ---------------------------------------------------------------------
-  // Paso 3: procesamiento simulado y recibo
-  // ---------------------------------------------------------------------
-  function showReceipt(subscription) {
-    setText("#receipt-plan", subscription.planName);
-    setText("#receipt-amount", Data.formatPrice(subscription.price));
-    setText("#receipt-card", `•••• ${subscription.last4}`);
-    setText("#receipt-ref", subscription.reference);
-    setText("#receipt-renews", Data.formatDate(subscription.renewsAt));
-
-    $("#pay-processing").hidden = true;
-    $("#pay-success").hidden = false;
-
-    const heading = $("#pay-success h2");
-    if (heading) {
-      heading.setAttribute("tabindex", "-1");
-      heading.focus({ preventScroll: true });
-    }
-  }
-
-  function startPayment() {
-    // Solo se conservan los últimos 4 dígitos; el resto se descarta
-    const last4 = digitsOnly(fields.number.value).slice(-4);
-    const planId = selectedPlan.id;
-
-    $("#pay-processing").hidden = false;
-    $("#pay-success").hidden = true;
-    paySubmit.disabled = true;
-    showStep(2);
-
-    // Limpiamos el formulario de inmediato: ya no hace falta conservar nada
-    resetPaymentForm();
-
-    processingTimer = window.setTimeout(() => {
-      const subscription = Data.activateSubscription(planId, { last4 });
-      paySubmit.disabled = false;
-      if (subscription) {
-        showReceipt(subscription);
-      } else {
-        // Caso improbable: el plan ya no existe. Volvemos a la selección.
-        showStep(0);
-      }
-    }, PROCESSING_MS);
-  }
-
-  // ---------------------------------------------------------------------
-  // Eventos
-  // ---------------------------------------------------------------------
-  function bindEvents() {
-    // Elegir plan (delegación de eventos sobre la cuadrícula)
-    planGrid.addEventListener("click", (event) => {
-      const button = event.target.closest("[data-select-plan]");
-      if (button) selectPlan(button.dataset.selectPlan);
-    });
-
-    // Botón "Anterior"
-    $$("[data-prev-step]", flow).forEach((button) => {
-      button.addEventListener("click", () => showStep(0));
-    });
-
-    // Formato en vivo
-    fields.number.addEventListener("input", () => {
-      fields.number.value = formatCardNumber(fields.number.value);
-      updatePreview();
-    });
-    fields.expiry.addEventListener("input", () => {
-      fields.expiry.value = formatExpiry(fields.expiry.value);
-      updatePreview();
-    });
-    fields.cvc.addEventListener("input", () => {
-      fields.cvc.value = digitsOnly(fields.cvc.value).slice(0, 4);
-    });
-    fields.name.addEventListener("input", updatePreview);
-
-    // Envío (nunca llega al servidor: el formulario no tiene "action")
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      if (!selectedPlan) {
-        showStep(0);
-        return;
-      }
-
-      const problem = validatePayment();
-      if (problem) {
-        showPayError(problem.message, problem.field);
-        return;
-      }
-
-      clearPayError();
-      startPayment();
-    });
-  }
-
-  // ---------------------------------------------------------------------
-  // Arranque: decide qué panel se muestra
-  // ---------------------------------------------------------------------
-  function describeActiveSubscription() {
-    const subscription = Data.getSubscription();
-    if (!subscription) return;
-    setText(
-      "#active-summary",
-      `${subscription.planName} activo. Se renueva el ${Data.formatDate(subscription.renewsAt)}. ` +
-      `Tarjeta terminada en ${subscription.last4}.`
-    );
-  }
-
-  function init() {
-    if (App.getRole() !== "producer") {
-      roleGuard.hidden = false;
-      return;
-    }
-
-    if (Data.hasActiveSubscription()) {
-      describeActiveSubscription();
-      activePanel.hidden = false;
-      return;
-    }
-
-    renderPlans();
-    bindEvents();
-    updatePreview();
-    showStep(0, false);
-    flow.hidden = false;
-  }
-
-  init();
-})();
+			<!-- Barra de navegación inferior móvil (la inyecta app.js) -->
+			<nav class="mobile-nav" id="mobile-nav"></nav>
+		</div>
+	</div>
+</body>
+</html>
