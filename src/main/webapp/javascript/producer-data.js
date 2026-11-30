@@ -44,7 +44,7 @@
     {
       id: "monthly",
       name: "Plan Mensual",
-      price: 25,
+      price: 2.99,
       months: 1,
       period: "por mes",
       features: [
@@ -58,12 +58,12 @@
     {
       id: "annual",
       name: "Plan Anual",
-      price: 240,
+      price: 30.99,
       months: 12,
       period: "por año",
       features: [
         "Todo lo del plan mensual",
-        "Ahorro equivalente a 2 meses",
+        "Ahorro de B/. 4.89 frente al plan mensual",
         "Soporte prioritario",
         "Insignia de compañía verificada"
       ],
