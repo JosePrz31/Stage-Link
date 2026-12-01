@@ -39,37 +39,80 @@
     rejected: "No aprobada"
   };
 
-  // Planes de suscripción ficticios (precios en balboas, B/.)
-  const PLANS = [
-    {
-      id: "monthly",
-      name: "Plan Mensual",
-      price: 2.99,
-      months: 1,
-      period: "por mes",
-      features: [
-        "Publica convocatorias ilimitadas",
-        "Gestiona roles y postulaciones",
-        "Revisa portafolios y videos de los artistas",
-        "Notificaciones de nuevas postulaciones"
-      ],
-      highlight: false
-    },
-    {
-      id: "annual",
-      name: "Plan Anual",
-      price: 30.99,
-      months: 12,
-      period: "por año",
-      features: [
-        "Todo lo del plan mensual",
-        "Ahorro de B/. 4.89 frente al plan mensual",
-        "Soporte prioritario",
-        "Insignia de compañía verificada"
-      ],
-      highlight: true
-    }
+  // ---------------------------------------------------------------------
+  // Planes de suscripción (precios en balboas, B/.)
+  // Los montos los calcula el SERVIDOR (subscription.jsp, Java/BigDecimal) y
+  // llegan en window.StageLinkPricing. Si no existen (por ejemplo, el JSP no
+  // se actualizó), se calculan aquí con las mismas reglas como respaldo.
+  //   precio base: B/. 5.00 al mes
+  //   descuento:   1 mes 0% | 3 meses 10% | 6 meses 15% | 12 meses 20%
+  // ---------------------------------------------------------------------
+  const BASE_MONTHLY_PRICE = 5;
+  const DISCOUNT_TIERS = [
+    { months: 1, percent: 0 },
+    { months: 3, percent: 10 },
+    { months: 6, percent: 15 },
+    { months: 12, percent: 20 }
   ];
+  const PLAN_FEATURES = [
+    "Publica convocatorias ilimitadas",
+    "Gestiona roles y postulaciones",
+    "Revisa portafolios y videos de los artistas",
+    "Notificaciones de nuevas postulaciones"
+  ];
+
+  function money(cents) {
+    return Math.round(cents) / 100;
+  }
+
+  // Cálculo de respaldo (en centavos enteros para evitar errores de decimales)
+  function computeFallbackPlans() {
+    return DISCOUNT_TIERS.map((tier) => {
+      const subtotalC = BASE_MONTHLY_PRICE * 100 * tier.months;        // multiplicación
+      const discountC = Math.round((subtotalC * tier.percent) / 100);   // división
+      const totalC = subtotalC - discountC;                             // resta
+      const savingsC = subtotalC - totalC;                              // resta
+      return {
+        id: `m${tier.months}`,
+        name: tier.months === 1 ? "Plan de 1 mes" : `Plan de ${tier.months} meses`,
+        months: tier.months,
+        discountPercent: tier.percent,
+        subtotal: money(subtotalC),
+        discountAmount: money(discountC),
+        total: money(totalC),
+        savings: money(savingsC),
+        perMonth: money(totalC / tier.months)
+      };
+    });
+  }
+
+  function buildPlans() {
+    const server = window.StageLinkPricing;
+    const fromServer = server && Array.isArray(server.plans) && server.plans.length > 0;
+    const base = fromServer ? server.plans : computeFallbackPlans();
+    const last = base.length - 1;
+
+    return base.map((plan, index) => ({
+      id: String(plan.id),
+      name: String(plan.name),
+      months: Number(plan.months),
+      discountPercent: Number(plan.discountPercent),
+      subtotal: Number(plan.subtotal),
+      discountAmount: Number(plan.discountAmount),
+      total: Number(plan.total),
+      savings: Number(plan.savings),
+      perMonth: Number(plan.perMonth),
+      basePrice: fromServer && Number(server.basePrice) ? Number(server.basePrice) : BASE_MONTHLY_PRICE,
+      // "price" es el importe que se cobra (lo usa el recibo y el perfil)
+      price: Number(plan.total),
+      features: PLAN_FEATURES.slice(),
+      highlight: index === last,
+      ribbon: index === last ? "Mejor ahorro" : "",
+      source: fromServer ? "server" : "browser"
+    }));
+  }
+
+  const PLANS = buildPlans();
 
   // ---------------------------------------------------------------------
   // Utilidades básicas
