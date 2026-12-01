@@ -1,4 +1,53 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page import="java.math.BigDecimal, java.math.RoundingMode" %>
+<%
+    // =========================================================================
+    // CÁLCULO AUTOMÁTICO DEL PRECIO DE LA SUSCRIPCIÓN (JAVA / BigDecimal)
+    // Precio base mensual y descuentos progresivos según la duración elegida:
+    //   1 mes: 0%  |  3 meses: 10%  |  6 meses: 15%  |  12 meses: 20%
+    // Operaciones:
+    //   subtotal  = precio base x meses            (multiplicación)
+    //   descuento = subtotal x porcentaje / 100    (multiplicación y división)
+    //   total     = subtotal - descuento           (resta)
+    //   ahorro    = subtotal - total               (resta)
+    //   por mes   = total / meses                  (división)
+    // El resultado se entrega al navegador como JSON (window.StageLinkPricing).
+    // =========================================================================
+    final BigDecimal PRECIO_BASE = new BigDecimal("5.00");
+    final int[] MESES = {1, 3, 6, 12};
+    final int[] DESCUENTOS = {0, 10, 15, 20};
+
+    StringBuilder preciosJson = new StringBuilder();
+    preciosJson.append("{\"source\":\"server\",\"basePrice\":")
+               .append(PRECIO_BASE.toPlainString()).append(",\"plans\":[");
+
+    for (int i = 0; i < MESES.length; i++) {
+        BigDecimal meses = new BigDecimal(MESES[i]);
+        BigDecimal porcentaje = new BigDecimal(DESCUENTOS[i]);
+
+        BigDecimal subtotal = PRECIO_BASE.multiply(meses);
+        BigDecimal descuento = subtotal.multiply(porcentaje)
+                .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+        BigDecimal total = subtotal.subtract(descuento);
+        BigDecimal ahorro = subtotal.subtract(total);
+        BigDecimal porMes = total.divide(meses, 2, RoundingMode.HALF_UP);
+
+        String nombre = (MESES[i] == 1) ? "Plan de 1 mes" : "Plan de " + MESES[i] + " meses";
+
+        if (i > 0) preciosJson.append(",");
+        preciosJson.append("{\"id\":\"m").append(MESES[i]).append("\"")
+                   .append(",\"name\":\"").append(nombre).append("\"")
+                   .append(",\"months\":").append(MESES[i])
+                   .append(",\"discountPercent\":").append(DESCUENTOS[i])
+                   .append(",\"subtotal\":").append(subtotal.toPlainString())
+                   .append(",\"discountAmount\":").append(descuento.toPlainString())
+                   .append(",\"total\":").append(total.toPlainString())
+                   .append(",\"savings\":").append(ahorro.toPlainString())
+                   .append(",\"perMonth\":").append(porMes.toPlainString())
+                   .append("}");
+    }
+    preciosJson.append("]}");
+%>
 <!doctype html>
 <html lang="es">
 <head>
@@ -15,6 +64,9 @@
 <!-- Hoja de estilos general + estilos exclusivos de Productora (en ese orden) -->
 <link rel="stylesheet" href="${pageContext.request.contextPath}/css/styles.css">
 <link rel="stylesheet" href="${pageContext.request.contextPath}/css/producer.css">
+
+<!-- Precios calculados en el servidor (Java). Debe ir ANTES de los scripts de abajo -->
+<script>window.StageLinkPricing = <%= preciosJson.toString() %>;</script>
 
 <!-- Scripts: shell compartido, datos simulados y lógica del flujo (se ejecutan en orden) -->
 <script src="${pageContext.request.contextPath}/javascript/app.js" defer></script>
@@ -108,9 +160,11 @@
 								<h2 id="step-plan-title">Elige tu plan</h2>
 							</header>
 							<div class="surface-body">
-								<p class="form-note" style="margin-bottom: 18px">Necesitas
-									una suscripción activa para publicar convocatorias. Los
-									precios son ficticios y solo sirven para la demostración.</p>
+								<p class="form-note" style="margin-bottom: 8px">Necesitas
+									una suscripción activa para publicar convocatorias. Elige la
+									duración: mientras más meses, mayor descuento. Los precios son
+									ficticios y solo sirven para la demostración.</p>
+								<p class="form-note" id="pricing-source" style="margin-bottom: 18px"></p>
 								<div class="plan-grid" id="plan-grid" aria-live="polite"></div>
 								<div class="form-actions">
 									<a class="button secondary" href="create-audition.jsp">Cancelar</a>
@@ -203,10 +257,19 @@
 									<span>Plan</span> <strong id="summary-plan">—</strong>
 								</div>
 								<div class="pay-summary-row">
-									<span>Periodo</span> <strong id="summary-period">—</strong>
+									<span>Duración</span> <strong id="summary-period">—</strong>
 								</div>
 								<div class="pay-summary-row">
-									<span>Precio</span> <strong id="summary-price">—</strong>
+									<span>Precio base por mes</span> <strong id="summary-price">—</strong>
+								</div>
+								<div class="pay-summary-row">
+									<span>Subtotal</span> <strong id="summary-subtotal">—</strong>
+								</div>
+								<div class="pay-summary-row">
+									<span id="summary-discount-label">Descuento</span> <strong id="summary-discount">—</strong>
+								</div>
+								<div class="pay-summary-row">
+									<span>Ahorro total</span> <strong id="summary-savings" style="color: var(--success)">—</strong>
 								</div>
 								<div class="pay-summary-row is-total">
 									<span>Total a pagar</span> <strong id="summary-total">—</strong>
