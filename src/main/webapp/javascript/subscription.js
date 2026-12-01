@@ -1,6 +1,9 @@
 // =========================================================================
 // StageLink · Flujo de suscripción de Productora (simulado)
 // -------------------------------------------------------------------------
+// Requiere (en este orden): app.js -> producer-data.js -> subscription.js
+// Usa: window.StageLinkApp y window.StageLinkProducer
+// No hay cobros reales. Solo se guardan los últimos 4 dígitos de la tarjeta.
 // =========================================================================
 (() => {
   "use strict";
@@ -87,17 +90,29 @@
   // ---------------------------------------------------------------------
   function renderPlans() {
     const plans = Data.getPlans();
+
+    const note = $("#pricing-source");
+    if (note && plans.length) {
+      note.textContent = plans[0].source === "server"
+        ? `Precio base: ${Data.formatPrice(plans[0].basePrice)} al mes. Los totales se calculan en el servidor (Java).`
+        : `Precio base: ${Data.formatPrice(plans[0].basePrice)} al mes. Totales calculados en el navegador (respaldo).`;
+    }
+
     planGrid.innerHTML = plans.map((plan) => {
-      const features = plan.features
-        .map((feature) => `<li>${CHECK_ICON}<span>${App.escapeHtml(feature)}</span></li>`)
-        .join("");
+      const id = App.escapeHtml(plan.id);
+      const hasDiscount = plan.discountPercent > 0;
       return `
-        <article class="plan-card" data-plan-id="${App.escapeHtml(plan.id)}">
-          ${plan.highlight ? '<span class="plan-ribbon">Más popular</span>' : ""}
+        <article class="plan-card" data-plan-id="${id}">
+          ${plan.ribbon ? `<span class="plan-ribbon">${App.escapeHtml(plan.ribbon)}</span>` : ""}
           <h3 class="plan-name">${App.escapeHtml(plan.name)}</h3>
-          <p class="plan-price"><strong>${App.escapeHtml(Data.formatPrice(plan.price))}</strong><span>${App.escapeHtml(plan.period)}</span></p>
-          <ul class="plan-features">${features}</ul>
-          <button class="button ${plan.highlight ? "" : "secondary"}" type="button" data-select-plan="${App.escapeHtml(plan.id)}">Elegir ${App.escapeHtml(plan.name)}</button>
+          <p class="plan-price"><strong>${App.escapeHtml(Data.formatPrice(plan.total))}</strong><span>total</span></p>
+          <div>
+            <div class="pay-summary-row"><span>Subtotal (${plan.months} × ${App.escapeHtml(Data.formatPrice(plan.basePrice))})</span><strong>${App.escapeHtml(Data.formatPrice(plan.subtotal))}</strong></div>
+            <div class="pay-summary-row"><span>${hasDiscount ? `Descuento (${plan.discountPercent}%)` : "Sin descuento"}</span><strong>${hasDiscount ? "− " : ""}${App.escapeHtml(Data.formatPrice(plan.discountAmount))}</strong></div>
+            <div class="pay-summary-row"><span>Ahorras</span><strong style="color: var(--success)">${App.escapeHtml(Data.formatPrice(plan.savings))}</strong></div>
+            <div class="pay-summary-row"><span>Equivale a</span><strong>${App.escapeHtml(Data.formatPrice(plan.perMonth))} / mes</strong></div>
+          </div>
+          <button class="button ${plan.highlight ? "" : "secondary"}" type="button" data-select-plan="${id}">Elegir ${App.escapeHtml(plan.name)}</button>
         </article>`;
     }).join("");
   }
@@ -111,10 +126,15 @@
       card.classList.toggle("is-selected", card.dataset.planId === plan.id);
     });
 
+    const hasDiscount = plan.discountPercent > 0;
     setText("#summary-plan", plan.name);
     setText("#summary-period", periodLabel(plan));
-    setText("#summary-price", Data.formatPrice(plan.price));
-    setText("#summary-total", Data.formatPrice(plan.price));
+    setText("#summary-price", Data.formatPrice(plan.basePrice));
+    setText("#summary-subtotal", Data.formatPrice(plan.subtotal));
+    setText("#summary-discount-label", hasDiscount ? `Descuento (${plan.discountPercent}%)` : "Descuento");
+    setText("#summary-discount", `${hasDiscount ? "− " : ""}${Data.formatPrice(plan.discountAmount)}`);
+    setText("#summary-savings", Data.formatPrice(plan.savings));
+    setText("#summary-total", Data.formatPrice(plan.total));
 
     showStep(1);
   }
